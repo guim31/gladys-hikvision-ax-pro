@@ -1,177 +1,596 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Hikvision AX PRO",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Hikvision AX PRO alarm on the local network: areas, zones, alarms, arming from Gladys.",
+    "fr": "Alarme Hikvision AX PRO en local : partitions, zones, alarmes, armement depuis Gladys.",
+    "de": "Hikvision-AX-PRO-Alarmanlage lokal: Bereiche, Zonen, Alarme, Scharfschalten über Gladys.",
+    "es": "Alarma Hikvision AX PRO en local: particiones, zonas, alarmas, armado desde Gladys."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/guim31/gladys-hikvision-ax-pro:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-hikvision-ax-pro/main/cover.png",
+  "categories": ["security"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
-      "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+      "label": {
+        "en": "Before you start",
+        "fr": "Avant de commencer",
+        "de": "Bevor du loslegst",
+        "es": "Antes de empezar"
       },
-      "links": [
+      "description": {
+        "en": "This integration reads your Hikvision AX PRO wireless alarm panel on the local network (ISAPI), like its web page: mode of each area, alarms, zones (opening, motion, smoke, battery, signal, tamper). Use a user of the panel with the Administrator role (not Installer). Developed without the hardware: feedback welcome. Not affiliated with Hikvision.",
+        "fr": "Cette intégration lit votre centrale d'alarme sans fil Hikvision AX PRO sur le réseau local (ISAPI), comme sa page web : mode de chaque partition, alarmes, zones (ouverture, mouvement, fumée, pile, signal, autoprotection). Utilisez un compte de la centrale au rôle Administrateur (pas Installateur). Développée sans le matériel : retours bienvenus. Sans lien avec Hikvision.",
+        "de": "Diese Integration liest deine kabellose Alarmzentrale Hikvision AX PRO im lokalen Netzwerk (ISAPI), wie ihre Weboberfläche: Modus jedes Bereichs, Alarme, Zonen (Öffnung, Bewegung, Rauch, Batterie, Signal, Sabotage). Nutze einen Benutzer der Zentrale mit der Rolle Administrator (nicht Errichter). Ohne die Hardware entwickelt: Rückmeldungen willkommen. Nicht mit Hikvision verbunden.",
+        "es": "Esta integración lee su central de alarma inalámbrica Hikvision AX PRO en la red local (ISAPI), como su página web: modo de cada partición, alarmas, zonas (apertura, movimiento, humo, batería, señal, sabotaje). Use un usuario de la central con el rol Administrador (no Instalador). Desarrollada sin el hardware: comentarios bienvenidos. Sin relación con Hikvision."
+      }
+    },
+    {
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "Address of the panel",
+        "fr": "Adresse de la centrale",
+        "de": "Adresse der Zentrale",
+        "es": "Dirección de la central"
+      },
+      "description": {
+        "en": "IP address (or name) of the AX PRO on your network, as in your router or Hik-Connect. A fixed address is best.",
+        "fr": "Adresse IP (ou nom) de l'AX PRO sur votre réseau, comme dans votre box ou Hik-Connect. Une adresse fixe est préférable.",
+        "de": "IP-Adresse (oder Name) der AX PRO in deinem Netzwerk, wie in deinem Router oder in Hik-Connect. Am besten eine feste Adresse.",
+        "es": "Dirección IP (o nombre) de la AX PRO en su red, como en su router o Hik-Connect. Mejor una dirección fija."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.50",
+        "fr": "ex. 192.168.1.50",
+        "de": "z. B. 192.168.1.50",
+        "es": "p. ej. 192.168.1.50"
+      },
+      "required": true
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "User of the panel",
+        "fr": "Utilisateur de la centrale",
+        "de": "Benutzer der Zentrale",
+        "es": "Usuario de la central"
+      },
+      "description": {
+        "en": "A user with the Administrator role on the panel (often admin, or the e-mail of the Hik-Connect account that set it up).",
+        "fr": "Un compte au rôle Administrateur sur la centrale (souvent admin, ou l'e-mail du compte Hik-Connect qui l'a installée).",
+        "de": "Ein Benutzer mit der Rolle Administrator auf der Zentrale (oft admin oder die E-Mail des Hik-Connect-Kontos, das sie eingerichtet hat).",
+        "es": "Un usuario con el rol Administrador en la central (a menudo admin, o el e-mail de la cuenta Hik-Connect que la instaló)."
+      },
+      "required": true
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "description": {
+        "en": "The password of this user. After a few refused logins the panel locks the user: Gladys stops at the first refusal.",
+        "fr": "Le mot de passe de ce compte. Après quelques refus, la centrale bloque le compte : Gladys s'arrête au premier refus.",
+        "de": "Das Passwort dieses Benutzers. Nach einigen Fehlversuchen sperrt die Zentrale den Benutzer: Gladys hört beim ersten Fehler auf.",
+        "es": "La contraseña de este usuario. Tras varios rechazos la central bloquea la cuenta: Gladys se detiene al primer rechazo."
+      },
+      "required": true
+    },
+    {
+      "key": "auth_method",
+      "type": "select",
+      "label": {
+        "en": "Login method",
+        "fr": "Méthode de connexion",
+        "de": "Anmeldemethode",
+        "es": "Método de conexión"
+      },
+      "description": {
+        "en": "Session: like the web page of the panel and Home Assistant. Digest: the standard ISAPI login, if the session one fails on your firmware.",
+        "fr": "Session : comme la page web de la centrale et Home Assistant. Digest : la connexion ISAPI standard, si la session échoue avec votre firmware.",
+        "de": "Sitzung: wie die Weboberfläche der Zentrale und Home Assistant. Digest: die Standard-ISAPI-Anmeldung, falls die Sitzung mit deiner Firmware scheitert.",
+        "es": "Sesión: como la página web de la central y Home Assistant. Digest: la conexión ISAPI estándar, si la sesión falla con su firmware."
+      },
+      "required": false,
+      "default": "session",
+      "options": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "value": "session",
+          "label": {
+            "en": "Session (web page)",
+            "fr": "Session (page web)",
+            "de": "Sitzung (Weboberfläche)",
+            "es": "Sesión (página web)"
+          }
+        },
+        {
+          "value": "digest",
+          "label": {
+            "en": "HTTP Digest",
+            "fr": "HTTP Digest",
+            "de": "HTTP Digest",
+            "es": "HTTP Digest"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
+      "key": "alarm_control",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "Arming from Gladys",
+        "fr": "Armement depuis Gladys",
+        "de": "Scharfschalten über Gladys",
+        "es": "Armado desde Gladys"
+      },
+      "description": {
+        "en": "Off: Gladys shows the alarm, never changes it. Arm only: the widget and the scenes can arm. Arm and disarm: anyone using your dashboards and scenes can also disarm. Never like a switch, nor by voice.",
+        "fr": "Désactivé : Gladys affiche l'alarme sans jamais la changer. Armer seulement : le widget et les scènes peuvent armer. Armer et désarmer : quiconque utilise vos tableaux de bord et scènes peut aussi désarmer. Jamais comme un interrupteur, ni à la voix.",
+        "de": "Aus: Gladys zeigt die Alarmanlage, ändert sie nie. Nur scharfschalten: Widget und Szenen können scharfschalten. Scharf- und unscharfschalten: Wer deine Dashboards und Szenen nutzt, kann auch unscharfschalten. Nie wie ein Schalter, nie per Sprache.",
+        "es": "Desactivado: Gladys muestra la alarma sin cambiarla nunca. Solo armar: el widget y las escenas pueden armar. Armar y desarmar: quien use sus paneles y escenas también puede desarmar. Nunca como un interruptor, ni por voz."
+      },
       "required": false,
-      "default": "celsius",
+      "default": "arm",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "off",
+          "label": {
+            "en": "Off (states only)",
+            "fr": "Désactivé (états seuls)",
+            "de": "Aus (nur Status)",
+            "es": "Desactivado (solo estados)"
+          }
+        },
+        {
+          "value": "arm",
+          "label": {
+            "en": "Arm only",
+            "fr": "Armer seulement",
+            "de": "Nur scharfschalten",
+            "es": "Solo armar"
+          }
+        },
+        {
+          "value": "full",
+          "label": {
+            "en": "Arm and disarm",
+            "fr": "Armer et désarmer",
+            "de": "Scharf- und unscharfschalten",
+            "es": "Armar y desarmar"
+          }
+        }
       ]
     },
     {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "key": "refresh_interval",
+      "type": "select",
+      "label": {
+        "en": "Reading of the panel",
+        "fr": "Lecture de la centrale",
+        "de": "Abfrage der Zentrale",
+        "es": "Lectura de la central"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the areas and zones are read (two requests). The panel pushes nothing: an alarm shows at the next read. Faster loads small panels.",
+        "fr": "Fréquence de lecture des partitions et des zones (deux requêtes). La centrale ne pousse rien : une alarme apparaît à la lecture suivante. Plus rapide charge les petites centrales.",
+        "de": "Wie oft Bereiche und Zonen gelesen werden (zwei Anfragen). Die Zentrale sendet nichts von sich aus: Ein Alarm erscheint bei der nächsten Abfrage. Schneller belastet kleine Zentralen.",
+        "es": "Frecuencia de lectura de particiones y zonas (dos peticiones). La central no envía nada: una alarma aparece en la lectura siguiente. Más rápido carga las centrales pequeñas."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "30",
+      "options": [
+        {
+          "value": "10",
+          "label": {
+            "en": "Every 10 seconds",
+            "fr": "Toutes les 10 secondes",
+            "de": "Alle 10 Sekunden",
+            "es": "Cada 10 segundos"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "en": "Every 30 seconds",
+            "fr": "Toutes les 30 secondes",
+            "de": "Alle 30 Sekunden",
+            "es": "Cada 30 segundos"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "en": "Every minute",
+            "fr": "Toutes les minutes",
+            "de": "Jede Minute",
+            "es": "Cada minuto"
+          }
+        }
+      ]
+    },
+    {
+      "key": "language",
+      "type": "select",
+      "label": {
+        "en": "Language of the names and texts",
+        "fr": "Langue des noms et des textes",
+        "de": "Sprache der Namen und Texte",
+        "es": "Idioma de nombres y textos"
+      },
+      "description": {
+        "en": "Names of the features and of the unnamed areas and zones. Gladys keeps the names chosen when a device is added.",
+        "fr": "Noms des fonctionnalités, des partitions et zones sans nom. Gladys garde les noms choisis à l'ajout d'un appareil.",
+        "de": "Namen der Funktionen und der unbenannten Bereiche und Zonen. Gladys behält die Namen, die beim Hinzufügen gewählt wurden.",
+        "es": "Nombres de las funciones y de las particiones y zonas sin nombre. Gladys conserva los nombres elegidos al añadir un dispositivo."
+      },
+      "required": false,
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "English",
+            "de": "English",
+            "es": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "Français",
+            "fr": "Français",
+            "de": "Français",
+            "es": "Français"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "Deutsch",
+            "fr": "Deutsch",
+            "de": "Deutsch",
+            "es": "Deutsch"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Español",
+            "fr": "Español",
+            "de": "Español",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "description": {
+        "en": "Logs in to the panel and reads its areas and zones. Nothing is armed or disarmed.",
+        "fr": "Se connecte à la centrale et lit ses partitions et zones. Rien n'est armé ni désarmé.",
+        "de": "Meldet sich an der Zentrale an und liest Bereiche und Zonen. Nichts wird scharf- oder unscharfgeschaltet.",
+        "es": "Se conecta a la central y lee sus particiones y zonas. No se arma ni se desarma nada."
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "alarm_triggered",
+      "label": {
+        "en": "AX PRO alarm triggered",
+        "fr": "Alarme AX PRO déclenchée",
+        "de": "AX-PRO-Alarm ausgelöst",
+        "es": "Alarma AX PRO disparada"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "An area of the panel went into alarm (intrusion, fire, panic…), seen at the next read of the panel.",
+        "fr": "Une partition de la centrale est passée en alarme (intrusion, incendie, panique…), vu à la lecture suivante de la centrale.",
+        "de": "Ein Bereich der Zentrale ist in Alarm gegangen (Einbruch, Feuer, Panik …), erkannt bei der nächsten Abfrage der Zentrale.",
+        "es": "Una partición de la central entró en alarma (intrusión, incendio, pánico…), visto en la lectura siguiente de la central."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "area",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Area (empty: any)",
+            "fr": "Partition (vide : toutes)",
+            "de": "Bereich (leer: alle)",
+            "es": "Partición (vacío: todas)"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "name",
+          "type": "string",
+          "label": {
+            "en": "Area",
+            "fr": "Partition",
+            "de": "Bereich",
+            "es": "Partición"
+          }
         },
         {
-          "key": "target",
+          "key": "zones",
+          "type": "string",
+          "label": {
+            "en": "Zones in alarm",
+            "fr": "Zones en alarme",
+            "de": "Zonen im Alarm",
+            "es": "Zonas en alarma"
+          }
+        }
+      ]
+    },
+    {
+      "key": "alarm_mode_changed",
+      "label": {
+        "en": "AX PRO armed or disarmed",
+        "fr": "AX PRO armée ou désarmée",
+        "de": "AX PRO scharf oder unscharf",
+        "es": "AX PRO armada o desarmada"
+      },
+      "description": {
+        "en": "An area changed mode, from a keypad, a key fob, Hik-Connect or Gladys, seen at the next read of the panel.",
+        "fr": "Une partition a changé de mode, depuis un clavier, une télécommande, Hik-Connect ou Gladys, vu à la lecture suivante de la centrale.",
+        "de": "Ein Bereich hat den Modus gewechselt, per Bedienteil, Fernbedienung, Hik-Connect oder Gladys, erkannt bei der nächsten Abfrage.",
+        "es": "Una partición cambió de modo, desde un teclado, un mando, Hik-Connect o Gladys, visto en la lectura siguiente de la central."
+      },
+      "fields": [
+        {
+          "key": "area",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Area (empty: any)",
+            "fr": "Partition (vide : toutes)",
+            "de": "Bereich (leer: alle)",
+            "es": "Partición (vacío: todas)"
+          }
+        },
+        {
+          "key": "mode",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "New mode (empty: any)",
+            "fr": "Nouveau mode (vide : tous)",
+            "de": "Neuer Modus (leer: alle)",
+            "es": "Nuevo modo (vacío: todos)"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "disarmed",
+              "label": {
+                "en": "Disarmed",
+                "fr": "Désarmé",
+                "de": "Unscharf",
+                "es": "Desarmada"
+              }
+            },
+            {
+              "value": "away",
+              "label": {
+                "en": "Armed away",
+                "fr": "Armé total",
+                "de": "Extern scharf",
+                "es": "Armada total"
+              }
+            },
+            {
+              "value": "stay",
+              "label": {
+                "en": "Armed stay",
+                "fr": "Armé partiel",
+                "de": "Intern scharf",
+                "es": "Armada parcial"
+              }
+            },
+            {
+              "value": "vacation",
+              "label": {
+                "en": "Armed vacation",
+                "fr": "Armé vacances",
+                "de": "Urlaub scharf",
+                "es": "Armada vacaciones"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "mode",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "New mode",
+            "fr": "Nouveau mode",
+            "de": "Neuer Modus",
+            "es": "Nuevo modo"
+          }
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "label": {
+            "en": "Area",
+            "fr": "Partition",
+            "de": "Bereich",
+            "es": "Partición"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "set_alarm_mode",
+      "label": {
+        "en": "Arm or disarm the AX PRO",
+        "fr": "Armer ou désarmer l'AX PRO",
+        "de": "AX PRO scharf- oder unscharfschalten",
+        "es": "Armar o desarmar la AX PRO"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Arms away, arms stay or disarms one area, or all of them, as far as “Arming from Gladys” allows.",
+        "fr": "Arme en total, en partiel ou désarme une partition, ou toutes, dans la limite de « Armement depuis Gladys ».",
+        "de": "Schaltet einen Bereich oder alle extern oder intern scharf oder unscharf, soweit „Scharfschalten über Gladys“ es erlaubt.",
+        "es": "Arma total, parcial o desarma una partición, o todas, en la medida en que lo permita «Armado desde Gladys»."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
-          "key": "device",
+          "key": "area",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": {
+            "en": "Area (empty: all)",
+            "fr": "Partition (vide : toutes)",
+            "de": "Bereich (leer: alle)",
+            "es": "Partición (vacío: todas)"
+          }
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "required": true,
+          "label": {
+            "en": "Command",
+            "fr": "Commande",
+            "de": "Befehl",
+            "es": "Orden"
+          },
+          "options": [
+            {
+              "value": "away",
+              "label": {
+                "en": "Arm away",
+                "fr": "Armer total",
+                "de": "Extern scharf",
+                "es": "Armar total"
+              }
+            },
+            {
+              "value": "stay",
+              "label": {
+                "en": "Arm stay",
+                "fr": "Armer partiel",
+                "de": "Intern scharf",
+                "es": "Armar parcial"
+              }
+            },
+            {
+              "value": "disarm",
+              "label": {
+                "en": "Disarm",
+                "fr": "Désarmer",
+                "de": "Unscharf",
+                "es": "Desarmar"
+              }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "state",
+          "type": "string",
+          "label": {
+            "en": "Mode after the command",
+            "fr": "Mode après la commande",
+            "de": "Modus nach dem Befehl",
+            "es": "Modo tras la orden"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "alarm",
+      "label": {
+        "en": "AX PRO alarm",
+        "fr": "Alarme AX PRO",
+        "de": "AX-PRO-Alarmanlage",
+        "es": "Alarma AX PRO"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Mode of the areas, detecting zones, faults and the arming buttons allowed.",
+        "fr": "Mode des partitions, zones en détection, défauts et boutons d'armement autorisés.",
+        "de": "Modus der Bereiche, auslösende Zonen, Störungen und die erlaubten Knöpfe.",
+        "es": "Modo de las particiones, zonas en detección, averías y botones de armado permitidos."
+      },
+      "icon": "shield",
+      "action_timeout_seconds": 30,
+      "settings": [
+        {
+          "key": "area",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Area (empty: all)",
+            "fr": "Partition (vide : toutes)",
+            "de": "Bereich (leer: alle)",
+            "es": "Partición (vacío: todas)"
+          }
+        },
+        {
+          "key": "show_zones",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the detecting zones",
+            "fr": "Afficher les zones en détection",
+            "de": "Auslösende Zonen anzeigen",
+            "es": "Mostrar las zonas en detección"
+          }
+        },
+        {
+          "key": "show_faults",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the faults",
+            "fr": "Afficher les défauts",
+            "de": "Störungen anzeigen",
+            "es": "Mostrar las averías"
+          }
+        },
+        {
+          "key": "show_buttons",
+          "type": "boolean",
+          "default": true,
+          "label": {
+            "en": "Show the buttons",
+            "fr": "Afficher les boutons",
+            "de": "Knöpfe anzeigen",
+            "es": "Mostrar los botones"
+          }
+        }
+      ]
     }
   ]
 }

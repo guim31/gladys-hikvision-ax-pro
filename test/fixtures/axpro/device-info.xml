@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DeviceInfo version="2.0" xmlns="http://www.hikvision.com/ver20/XMLSchema">
+<deviceName>AX PRO</deviceName>
+<deviceID>00000000-0000-4000-8000-000000000000</deviceID>
+<model>DS-PWA96-M-WE</model>
+<serialNumber>DS-PWA96-M-WE20230101AAWRF00000001</serialNumber>
+<macAddress>02:00:5e:00:00:01</macAddress>
+<firmwareVersion>V1.2.9</firmwareVersion>
+<firmwareReleasedDate>build 240621</firmwareReleasedDate>
+<deviceType>AXPro</deviceType>
+</DeviceInfo>
