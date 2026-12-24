@@ -1,45 +1,71 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// Integration configuration: defaults (they mirror the `default` values of the
+// manifest `config_schema`, see test/manifest.test.js) and normalization, so
+// the rest of the code never deals with strings, blanks or `undefined`.
+// Nothing is stored in /data: the address, the user and the password live in
+// the Gladys configuration only.
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
+import { baseUrl } from './axpro/client.js';
+
+export const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+// Seconds between two reads of the panel (two requests each). Home Assistant
+// reads every 30 seconds by default; faster loads small panels (its FAQ).
+export const REFRESH_INTERVALS = ['10', '30', '60'];
+
+// How the integration logs in: the session of the web page (as Home
+// Assistant) or HTTP Digest. Values stored in the configuration: permanent.
+export const AUTH_METHODS = ['session', 'digest'];
+
+// What Gladys may do with the alarm: nothing (it shows the states), arm it,
+// or arm and disarm it. Values stored in the configuration: permanent.
+export const ALARM_CONTROLS = ['off', 'arm', 'full'];
+
 export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
+  auth_method: 'session',
+  alarm_control: 'arm',
+  refresh_interval: '30',
+  language: 'fr',
 };
 
+const pickOption = (value, options, fallback) =>
+  options.includes(String(value ?? '')) ? String(value) : fallback;
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * @param {Record<string, unknown>} raw the configuration returned by the SDK
  */
 export function normalizeConfig(raw = {}) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const control = pickOption(source.alarm_control, ALARM_CONTROLS, DEFAULT_CONFIG.alarm_control);
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    host: text(source.host),
+    username: text(source.username),
+    // A password may begin or end with a space: kept as typed.
+    password: typeof source.password === 'string' ? source.password : '',
+    auth: pickOption(source.auth_method, AUTH_METHODS, DEFAULT_CONFIG.auth_method),
+    alarmControl: control,
+    canArm: control !== 'off',
+    canDisarm: control === 'full',
+    refreshMs:
+      Number(
+        pickOption(source.refresh_interval, REFRESH_INTERVALS, DEFAULT_CONFIG.refresh_interval),
+      ) * 1000,
+    language: pickOption(source.language, LANGUAGES, DEFAULT_CONFIG.language),
   };
 }
+
+/** What is missing before the panel can be read: a list of config keys. */
+export function missingSettings(config) {
+  const missing = [];
+  if (!baseUrl(config.host)) missing.push('host');
+  if (!config.username) missing.push('username');
+  if (!config.password) missing.push('password');
+  return missing;
+}
+
+/** The settings a new login depends on. */
+export const accessOf = (config) =>
+  JSON.stringify([config.host, config.username, config.password, config.auth]);

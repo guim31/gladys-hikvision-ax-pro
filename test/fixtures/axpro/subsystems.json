@@ -1,0 +1,25 @@
+{
+  "SubSysList": [
+    {
+      "SubSys": {
+        "id": 1,
+        "arming": "disarm",
+        "alarm": false,
+        "enabled": true,
+        "name": "House",
+        "delayTime": 0
+      }
+    },
+    {
+      "SubSys": {
+        "id": 2,
+        "arming": "disarm",
+        "alarm": false,
+        "enabled": true,
+        "name": "Garage",
+        "delayTime": 0
+      }
+    },
+    { "SubSys": { "id": 3, "arming": "disarm", "alarm": false, "enabled": false } }
+  ]
+}

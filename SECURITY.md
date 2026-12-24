@@ -30,6 +30,14 @@ Gladys before reporting a problem.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+The integration stores nothing in `/data`. The address of the panel, the user
+and the password live in the Gladys configuration; the password is only sent
+to the panel, hashed for the session login or as an HTTP Digest answer, and
+the session cookie lives in memory. The integration talks to the panel only,
+on the local network, in HTTP unless the address says `https://`: keep the
+panel on a network you trust. Neither
+the password nor the session is ever written to the logs.
+
 Out of scope: Gladys Assistant itself (see its
 [security policy](https://github.com/GladysAssistant/Gladys/security/policy)),
-and the third-party services and devices the integration talks to.
+the Hikvision AX PRO panel and its firmware, and Hik-Connect.

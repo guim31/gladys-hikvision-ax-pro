@@ -31,16 +31,24 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          SDK wiring only (src/app.js), graceful shutdown
+src/app.js                        every SDK handler -> the hub; manifest actions (ACTIONS)
+src/hub.js                        the panel: timer, reads, states, scene triggers, commands,
+                                  connection status, logs
+src/axpro/auth.js                 session login hash, Digest, parsing of login answers (pure)
+src/axpro/client.js               ISAPI client: login, one renewal on 401, error kinds
+src/axpro/http.js                 the HTTP seam (fetch, 10 s timeout)
+src/axpro/model.js                ISAPI answers -> plain areas and zones; states, commands
+src/devices.js                    the Gladys devices (areas, zones) and their values, pure
+src/scenes.js, src/widgets.js     scene action `set_alarm_mode`, widget `alarm`
+src/texts.js                      every user-facing text, en/fr/de/es
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+scripts/fake-axpro.mjs            the fake panel alone (container tests)
+gladys-assistant-integration.json manifest
+docs/{en,fr,de,es}.md             user documentation, same sections (test/i18n.test.js)
+test/                             node --test; helpers/fake-axpro.js = fake panel (real HTTP
+                                  server on 127.0.0.1), helpers/world.js = fake Gladys + panel,
+                                  fixtures/axpro = answers published by hikaxpro_hacs, anonymized
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -78,10 +86,13 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** comes in four languages (English, French, German with
+  "du", Spanish with "usted"): action messages, widget, feature and manifest
+  texts, and `docs/en.md`, `fr`, `de`, `es` with the same sections
+  (`test/i18n.test.js` checks it).
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
-  in English. Tests never touch the network.
+  in English. Tests never leave the machine (the fake panel listens on
+  127.0.0.1).
 
 ---
 
@@ -259,3 +270,54 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
 - Docs `en`, `fr`, `de`, `es` avec les mêmes sections.
 - Chauffe, ouverture, sécurité : ne rien rendre pilotable « comme un thermostat » ou par un assistant
   vocal quand une erreur serait dangereuse (leçon d'OctoPrint).
+
+## Hikvision AX PRO (propre à cette intégration)
+
+- **Source** : intégration HA `petrleocompel/hikaxpro_hacs` et bibliothèque `petrleocompel/hikaxpro`
+  (MIT, toutes deux). Formes des réponses tirées de leur `model.py` et des charges de
+  `tests/test_model_payloads.py` (fixtures anonymisées dans `test/fixtures/axpro`). Pas de centrale :
+  tout est testé contre `test/helpers/fake-axpro.js`, un vrai serveur HTTP qui sert ces réponses.
+- **Connexion** : `GET /ISAPI/Security/sessionLogin/capabilities?username=` (XML : sessionID,
+  challenge, salt, salt2, iterations, isIrreversible, sessionIDVersion) puis `POST
+/ISAPI/Security/sessionLogin?timeStamp=` → cookie `WebSession…`. Hachage SHA-256 de la page web
+  (`encodePassword`). **Les vecteurs de test de `hikaxpro` (`777b95…`, `2b31a1…`) ne se reproduisent
+  pas** avec le SHA-256 standard et l'algorithme publié (aucune CI dans ce dépôt, un des vecteurs
+  contient même un `@`) : nos tests figent l'algorithme, pas ces vecteurs. Repli : HTTP Digest (MD5,
+  qop auth), testé sur le vecteur de la RFC 2617. Les deux méthodes sont un choix de configuration
+  (`auth_method`), jamais un essai automatique de l'une puis l'autre (chaque refus compte).
+- **Verrouillage** : un refus de connexion répond 401 avec `retryLoginTime` (essais restants),
+  `lockStatus` (`lock`) et `unlockTime` (s). Au **premier** refus (AUTH ou LOCKED), plus aucune
+  lecture jusqu'à un changement de configuration, un scan ou « Tester la connexion ». Un 401 sur une
+  requête de données (session expirée) déclenche **une** reconnexion.
+- **Lecture** : `GET /ISAPI/SecurityCP/status/subSystems?format=json` (`arming` : away, stay,
+  vacation, disarm, arming ; `alarm` ; `enabled: false` = partition ignorée) et
+  `.../status/zones?format=json` (`status` online/trigger/offline/breakDown/heartbeatAbnormal/
+  notRelated, `magnetOpenStatus`, `tamperEvident`, `alarm`, `charge`, `chargeValue`, `signal`,
+  `temperature`, `humidity`, `subSystemNo`, `detectorType`). `deviceInfo` (XML) donne le numéro de
+  série, base des `external_id` (`area:<série>-<id>`, `zone:<série>-<id>`). Aucun push exploitable
+  (HA a étudié `alertStream` et renoncé) : lecture toutes les 10/30/60 s, `should_poll: false`.
+- **Commandes** : `PUT /ISAPI/SecurityCP/control/arm/<id>?ways=away|stay&format=json`,
+  `PUT .../control/disarm/<id>`, `<id>` = numéro de partition ou `0xffffffff` (toutes). Réponse
+  `ResponseStatus` `statusCode` 1 = succès ; sinon le `subStatusCode` (identifiant court seulement)
+  choisit le message (`lowPrivilege` → compte sans droits). Le sous-code d'un refus pour zone ouverte
+  n'est pas publié : celui du faux (`zoneOpen`) est inventé.
+- Rôle **Administrateur** requis pour armer (README HA, issue #108) ; firmware 1.2.9 réputé stable.
+  En-tête `X-Userlevel: 1` sur toutes les requêtes sauf le POST de connexion, comme `hikaxpro` 2.3.0
+  (conflit avec un compte installateur, hacs #108 et #132).
+- **Une connexion envoyée compte peut-être comme un échec** : une réponse au POST de connexion qui
+  n'est ni une session ni un refus clair (HTTP 200 avec un `userCheck` refusé, 200 sans cookie, autre
+  code) arrête aussi les lectures (`LOGIN_FAILED`). En Digest, seuls MD5 et qop `auth` sont répondus ;
+  un autre défi est une erreur PROTOCOL sans rien envoyer.
+- **Commandes** : succès seulement sur un 2xx avec `statusCode` 1 (un 302 vers la page de connexion
+  ou un `{}` ne disent pas « armé »). Après une commande, une lecture **neuve** (pas celle en cours)
+  donne le mode de la sortie de scène.
+- Une réponse sans `SubSysList` (ou vide) est une erreur PROTOCOL : elle n'efface pas les partitions
+  connues (sinon l'alarme suivante ne se déclencherait pas). Une lecture commencée avant un
+  changement de réglages est jetée.
+- **Déclencheurs** : une alarme déjà en cours à la première lecture déclenche `alarm_triggered` (le
+  conteneur peut redémarrer pendant une intrusion) ; le mode, non. `alarm_mode_changed` compare les
+  modes stables : une temporisation de sortie annulée n'est pas un changement.
+- Les fonctionnalités facultatives d'une zone sont celles qu'elle a **déjà** signalées pendant la vie
+  du conteneur (`zoneShapes`) : une valeur absente d'une lecture ne change pas la structure.
+- **Sécurité** : tout est en lecture seule ; armer passe par le widget et l'action de scène selon
+  `alarm_control` (`arm` par défaut, `off`, `full`) ; désarmer depuis le widget demande `confirm`.
