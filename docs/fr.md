@@ -121,7 +121,7 @@ Réglages : **Afficher les zones en détection**, **Afficher les défauts**, **A
   total, Armé partiel, Armé vacances), depuis un clavier, une télécommande, Hik-Connect ou Gladys.
   Filtres : la partition, le nouveau mode. Variables : le nouveau mode, la partition.
 
-Rien ne se déclenche au démarrage de l'intégration : un redémarrage n'est pas un événement.
+Au démarrage de l'intégration, une alarme déjà en cours déclenche une fois « Alarme AX PRO déclenchée » (le conteneur peut redémarrer pendant une intrusion) ; le mode en cours ne déclenche rien. Une temporisation de sortie annulée n'est pas un changement de mode.
 
 ## Action de scène
 

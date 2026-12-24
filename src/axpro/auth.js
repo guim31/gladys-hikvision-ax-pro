@@ -129,13 +129,25 @@ export function parseDigestChallenge(header) {
   if (start < 0) return null;
   const value = joined.slice(start).replace(/^[\s,]*digest\s/i, '');
   const fields = {};
-  const re = /(\w+)=(?:"([^"]*)"|([^\s,]+))/g;
+  // key=value pairs, until the next scheme ("…, Basic realm=…") or the end.
+  const re = /\s*,?\s*(\w+)=(?:"([^"]*)"|([^\s,]*))/y;
   let match;
   while ((match = re.exec(value)) !== null) {
     fields[match[1].toLowerCase()] = match[2] ?? match[3];
   }
   if (!fields.realm || !fields.nonce) return null;
   return fields;
+}
+
+/**
+ * Can this client answer the challenge? MD5 (or no algorithm) and qop "auth"
+ * (or none) only: answering anything else would be a refused login, which the
+ * panel counts towards locking the user.
+ */
+export function digestSupported(challenge) {
+  const algorithm = (challenge.algorithm ?? 'MD5').toUpperCase();
+  const qops = challenge.qop?.split(',').map((item) => item.trim().toLowerCase());
+  return algorithm === 'MD5' && (!qops || qops.includes('auth'));
 }
 
 /**

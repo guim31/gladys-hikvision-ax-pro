@@ -84,6 +84,8 @@ export function failureText(err) {
       return CONNECTION_TEXT.authRefused;
     case ERROR_KINDS.LOCKED:
       return CONNECTION_TEXT.locked;
+    case ERROR_KINDS.LOGIN_FAILED:
+      return CONNECTION_TEXT.loginFailed;
     case ERROR_KINDS.NETWORK:
       return CONNECTION_TEXT.unreachable;
     case ERROR_KINDS.PROTOCOL:
@@ -204,8 +206,12 @@ export class AxProHub {
 
   /** New address or credentials: a new client, everything read again. */
   async restart() {
-    await this.client?.logout();
+    const previous = this.client;
     this.client = this.createClient();
+    // A read of the previous client is dropped when it ends (readPanel);
+    // wait for it, so its session is closed after its last request.
+    await this.reading?.catch(() => {});
+    await previous?.logout();
     this.refused = null;
     this.lastError = null;
     this.warned.clear();
@@ -293,12 +299,15 @@ export class AxProHub {
     return ok;
   }
 
-  /** The periodic read. */
-  async refresh() {
+  /**
+   * The periodic read. `fresh`: a read started now, not one in progress
+   * (after a command, whose effect an earlier read cannot show).
+   */
+  async refresh({ fresh = false } = {}) {
     if (!this.canRead()) return false;
     if (!this.discovered) return this.discover();
     const before = this.widgetSignature();
-    const ok = await this.read({ full: false });
+    const ok = await this.read({ full: false, fresh });
     if (ok) {
       await this.publishDevicesIfChanged();
       await this.publishAllStates();
@@ -318,10 +327,13 @@ export class AxProHub {
     return true;
   }
 
-  /** One read at a time: a periodic read joins the one in progress, a full one waits for it. */
+  /**
+   * One read at a time: a periodic read joins the one in progress, a full or
+   * fresh one waits for it and starts its own.
+   */
   async read(options) {
     while (this.reading) {
-      if (!options.full) return this.reading;
+      if (!options.full && !options.fresh) return this.reading;
       await this.reading.catch(() => {});
     }
     this.reading = this.readPanel(options).finally(() => {
@@ -332,9 +344,18 @@ export class AxProHub {
 
   async readPanel({ full }) {
     const started = this.now();
+    const client = this.client;
+    // Settings changed during the read: its results belong to the old ones.
+    const outdated = () => client !== this.client || this.stopped;
+    const malformed = (what) => {
+      const err = new Error(`unexpected ${what} answer`);
+      err.kind = ERROR_KINDS.PROTOCOL;
+      return err;
+    };
     try {
       if (full || !this.panel) {
-        const panel = parseDeviceInfo(await this.client.deviceInfo());
+        const panel = parseDeviceInfo(await client.deviceInfo());
+        if (outdated()) return false;
         if (!panel) {
           const err = new Error('deviceInfo without a serial number');
           err.kind = ERROR_KINDS.PROTOCOL;
@@ -349,14 +370,18 @@ export class AxProHub {
         }
         this.panel = panel;
       }
-      const areas = parseSubSystems(await this.client.subSystems());
-      const zones = parseZones(await this.client.zones());
+      const areas = parseSubSystems(await client.subSystems());
+      if (!areas) throw malformed('subsystems');
+      const zones = parseZones(await client.zones());
+      if (!zones) throw malformed('zones');
+      if (outdated()) return false;
       this.lastReadAt = started;
       this.readSucceeded();
       this.applyZones(zones);
       await this.applyAreas(areas);
       return true;
     } catch (err) {
+      if (outdated()) return false;
       await this.readFailed(err);
       return false;
     }
@@ -382,6 +407,13 @@ export class AxProHub {
         this.refused = err.kind;
         logger.warn(
           'The panel refused the user or the password: reads stopped until the configuration changes',
+        );
+        break;
+      case ERROR_KINDS.LOGIN_FAILED:
+        // The login was sent and may have counted as a failure.
+        this.refused = err.kind;
+        logger.warn(
+          `The panel did not accept the login (${err.message}): reads stopped until the configuration changes`,
         );
         break;
       case ERROR_KINDS.LOCKED:
@@ -413,7 +445,13 @@ export class AxProHub {
     this.zones = next;
   }
 
-  /** New states of the areas: alarms and mode changes fire the scene triggers. */
+  /**
+   * New states of the areas: alarms and mode changes fire the scene triggers.
+   * An alarm already in progress at the first read fires too (the container
+   * may restart during an intrusion); a mode does not (a restart is not a
+   * change). A mode change compares settled modes: an exit delay cancelled
+   * (disarmed → exit delay → disarmed) is no change.
+   */
   async applyAreas(areas) {
     const next = new Map();
     for (const area of areas) {
@@ -426,20 +464,15 @@ export class AxProHub {
         );
         area.state = previous?.state ?? null;
       }
+      area.settled = SETTLED_STATES.includes(area.state) ? area.state : (previous?.settled ?? null);
       next.set(area.id, area);
-      if (!previous) continue;
-      if (area.alarm && !previous.alarm) await this.alarmed(area);
-      if (!area.alarm && previous.alarm) logger.info(`Alarm over in area ${area.id}`);
-      if (
-        area.state &&
-        previous.state &&
-        area.state !== previous.state &&
-        SETTLED_STATES.includes(area.state)
-      ) {
-        logger.info(`Area ${area.id} ${area.state}`);
+      if (area.alarm && !previous?.alarm) await this.alarmed(area);
+      if (!area.alarm && previous?.alarm) logger.info(`Alarm over in area ${area.id}`);
+      if (previous?.settled && area.settled !== previous.settled) {
+        logger.info(`Area ${area.id} ${area.settled}`);
         await this.fire(TRIGGERS.MODE, {
           area: this.areaExternalId(area.id),
-          mode: area.state,
+          mode: area.settled,
           name: this.areaLabel(area),
         });
       }
@@ -659,7 +692,7 @@ export class AxProHub {
     logger.info(
       `Command ${command} (${area ? `area ${area.id}` : 'all areas'}) sent from the ${origin}`,
     );
-    await this.refresh();
+    await this.refresh({ fresh: true });
     this.nudgeWidget();
     const states = area
       ? [this.areas.get(area.id)?.state]

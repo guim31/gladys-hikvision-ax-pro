@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
-import { MESSAGES, commandDone } from '../src/texts.js';
+import { CONNECTION_TEXT, MESSAGES, commandDone } from '../src/texts.js';
 import { areaIds, createAll, createWorld } from './helpers/world.js';
 
 const get = async (w, settings = {}, language = 'fr') => {
@@ -94,7 +94,16 @@ test('an unreachable panel shows in the widget', async (t) => {
   const w = await createWorld({ t });
   w.panel.down = true;
   await w.hub.refresh();
-  assert.equal(rows(await get(w, {}, 'de')).at(-1).value, 'Nicht erreichbar');
+  const list = rows(await get(w, {}, 'de'));
+  assert.equal(list.at(-1).value, 'Nicht erreichbar');
+  // The last modes read, greyed.
+  assert.equal(list[0].color, 'neutral');
+});
+
+test('a panel never read tells why', async (t) => {
+  const w = await createWorld({ t, config: { password: 'wrong' } });
+  const content = await get(w, {}, 'es');
+  assert.equal(content.components[0].text, CONNECTION_TEXT.authRefused.es);
 });
 
 test('without a panel, or with an area of no panel, a short text', async (t) => {

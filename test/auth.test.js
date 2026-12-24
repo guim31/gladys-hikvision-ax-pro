@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   digestAuthorization,
+  digestSupported,
   encodePassword,
   parseDigestChallenge,
   parseLoginRefusal,
@@ -139,4 +140,19 @@ test('a Digest challenge is found among others, and nothing else is taken for on
   );
   assert.equal(parseDigestChallenge('Basic realm="x"'), null);
   assert.equal(parseDigestChallenge(undefined), null);
+});
+
+test('a Digest challenge stops at the next scheme, and only MD5 with qop auth is answered', () => {
+  const both = parseDigestChallenge('Digest realm="A", nonce="n", qop="auth", Basic realm="B"');
+  assert.equal(both.realm, 'A');
+  assert.equal(digestSupported(both), true);
+  assert.equal(digestSupported(parseDigestChallenge('Digest realm="A", nonce="n"')), true);
+  assert.equal(
+    digestSupported(parseDigestChallenge('Digest realm="A", nonce="n", algorithm=SHA-256')),
+    false,
+  );
+  assert.equal(
+    digestSupported(parseDigestChallenge('Digest realm="A", nonce="n", qop="auth-int"')),
+    false,
+  );
 });

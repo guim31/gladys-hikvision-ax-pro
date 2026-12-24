@@ -6,9 +6,9 @@
 
 import { createLogger } from '@gladysassistant/integration-sdk';
 import { normalizeConfig } from './config.js';
-import { AxProHub } from './hub.js';
+import { AxProHub, UserError } from './hub.js';
 import { SCENE_ACTIONS } from './scenes.js';
-import { INIT_FAILED } from './texts.js';
+import { INIT_FAILED, MESSAGES } from './texts.js';
 import { WIDGETS } from './widgets.js';
 
 const logger = createLogger({ name: 'axpro-app' });
@@ -68,8 +68,8 @@ export function registerHandlers(gladys, options = {}) {
   // Nothing can be set: the alarm is driven from the widget and the scene
   // action only, never like a switch nor by a voice assistant.
   gladys.onSetValue(
-    whenReady((device, feature) => {
-      throw new Error(`${feature?.external_id ?? 'This feature'} is read-only`);
+    whenReady(() => {
+      throw new UserError(MESSAGES.readOnly);
     }),
   );
 

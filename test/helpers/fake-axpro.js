@@ -62,6 +62,11 @@ export class FakeAxPro {
     this.requests = [];
     this.commands = [];
     this.down = false;
+    // Answers seen on other firmwares, or broken ones: loginRefusedWith200,
+    // loginNoSession, controlRedirect, controlNoStatus, noSubsystemList.
+    this.quirks = {};
+    // A pause (ms) before the status answers, to overlap requests.
+    this.statusDelayMs = 0;
     this.server = createServer((req, res) => this.handle(req, res));
   }
 
@@ -105,6 +110,7 @@ export class FakeAxPro {
   // --- HTTP --------------------------------------------------------------------
 
   async handle(req, res) {
+    this.userLevels = [...(this.userLevels ?? []), req.headers['x-userlevel'] ?? null];
     if (this.down) {
       req.socket.destroy();
       return;
@@ -155,7 +161,10 @@ export class FakeAxPro {
       return this.send(res, 200, this.deviceInfo);
     }
     if (path === '/ISAPI/SecurityCP/status/subSystems' && req.method === 'GET') {
-      return this.send(res, 200, this.subsystems);
+      const snapshot = JSON.parse(JSON.stringify(this.subsystems));
+      const answer = () => this.send(res, 200, this.quirks.noSubsystemList ? {} : snapshot);
+      if (this.statusDelayMs) return void setTimeout(answer, this.statusDelayMs);
+      return answer();
     }
     if (path === '/ISAPI/SecurityCP/status/zones' && req.method === 'GET') {
       return this.send(res, 200, this.zones);
@@ -222,9 +231,12 @@ export class FakeAxPro {
         : null;
     if (this.isLocked() || !expected || xmlValue(body, 'password') !== expected) {
       this.failure();
-      return this.send(res, 401, this.refusalXml());
+      return this.send(res, this.quirks.loginRefusedWith200 ? 200 : 401, this.refusalXml());
     }
     this.failures = 0;
+    if (this.quirks.loginNoSession) {
+      return this.send(res, 200, `<SessionLogin version="2.0" xmlns="${NS}"></SessionLogin>`);
+    }
     const token = randomBytes(24).toString('hex');
     this.sessions.add(token);
     return this.send(
@@ -267,6 +279,9 @@ export class FakeAxPro {
   // --- Control -----------------------------------------------------------------
 
   control(res, what, id, ways) {
+    if (this.quirks.controlRedirect) {
+      return this.send(res, 302, '', { Location: '/doc/page/login.asp' });
+    }
     const all = id === '0xffffffff';
     const targets = this.subsystems.SubSysList.map((entry) => entry.SubSys).filter(
       (sub) => sub.enabled !== false && (all || sub.id === Number(id)),
@@ -308,6 +323,6 @@ export class FakeAxPro {
       }
     }
     this.commands.push({ what, id, ways });
-    return this.send(res, 200, ok());
+    return this.send(res, 200, this.quirks.controlNoStatus ? {} : ok());
   }
 }

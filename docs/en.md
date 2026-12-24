@@ -116,7 +116,7 @@ Settings: **Show the detecting zones**, **Show the faults**, **Show the buttons*
   Armed vacation), from a keypad, a key fob, Hik-Connect or Gladys. Filters: the area, the new mode.
   Variables: the new mode, the area.
 
-Nothing fires at the start of the integration: a restart is not an event.
+At the start of the integration, an alarm already in progress fires “AX PRO alarm triggered” once (the container may restart during an intrusion); the current mode fires nothing. An exit delay that is cancelled is no change of mode.
 
 ## Scene action
 

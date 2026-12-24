@@ -17,11 +17,13 @@
 import {
   digestAuthorization,
   encodePassword,
+  digestSupported,
   parseDigestChallenge,
   parseLoginRefusal,
   parseSessionCap,
   sessionCookie,
   sessionLoginBody,
+  xmlValue,
 } from './auth.js';
 import { httpRequest } from './http.js';
 
@@ -30,6 +32,9 @@ export const ERROR_KINDS = Object.freeze({
   AUTH: 'auth',
   // The panel locked the user after failed attempts.
   LOCKED: 'locked',
+  // The login was sent but its answer is neither a session nor a clear
+  // refusal: it may have counted as a failure, so it is not tried again.
+  LOGIN_FAILED: 'login_failed',
   // The panel refused an operation (rights, open zone, fault…).
   REFUSED: 'refused',
   // No answer: wrong address, panel off, network.
@@ -39,6 +44,10 @@ export const ERROR_KINDS = Object.freeze({
 });
 
 export const ALL_SUBSYSTEMS = '0xffffffff';
+
+// The user type hikaxpro sends (1: administrator or operator, not installer),
+// against the installer-account conflict (hikaxpro 2.3.0, hacs #108, #132).
+const USER_LEVEL = { 'X-Userlevel': '1' };
 
 export class AxProError extends Error {
   constructor(kind, message, extra = {}) {
@@ -113,9 +122,10 @@ export class AxProClient {
 
   async authHeaders(path, method) {
     if (this.auth === 'digest') {
-      if (!this.digest) return {};
+      if (!this.digest) return { ...USER_LEVEL };
       this.nc += 1;
       return {
+        ...USER_LEVEL,
         Authorization: digestAuthorization({
           challenge: this.digest,
           username: this.username,
@@ -127,7 +137,7 @@ export class AxProClient {
       };
     }
     if (!this.cookie) await this.login();
-    return { Cookie: this.cookie };
+    return { ...USER_LEVEL, Cookie: this.cookie };
   }
 
   refusal(text) {
@@ -172,7 +182,7 @@ export class AxProClient {
     const user = encodeURIComponent(this.username);
     const capAnswer = await this.send(
       `/ISAPI/Security/sessionLogin/capabilities?username=${user}`,
-      {},
+      { headers: USER_LEVEL },
     );
     if (capAnswer.status === 401) throw this.refusal(capAnswer.text);
     if (capAnswer.status !== 200) {
@@ -189,11 +199,22 @@ export class AxProClient {
       body: sessionLoginBody(this.username, encoded, cap),
     });
     if (answer.status === 401 || answer.status === 403) throw this.refusal(answer.text);
-    if (answer.status !== 200) {
-      throw new AxProError(ERROR_KINDS.PROTOCOL, `session login answered HTTP ${answer.status}`);
+    // Some firmwares answer a refusal with HTTP 200 and a userCheck body.
+    const statusValue = xmlValue(answer.text, 'statusValue');
+    const refused =
+      (statusValue !== null && statusValue !== '200') ||
+      xmlValue(answer.text, 'lockStatus') === 'lock';
+    if (answer.status === 200 && refused) throw this.refusal(answer.text);
+    const cookie =
+      answer.status === 200 ? sessionCookie(answer.headers['set-cookie'], answer.text) : null;
+    if (!cookie) {
+      // Sent, but neither a session nor a clear refusal: never sent again
+      // until the settings change, it may have counted as a failure.
+      throw new AxProError(
+        ERROR_KINDS.LOGIN_FAILED,
+        `session login not accepted (HTTP ${answer.status}${answer.status === 200 ? ', no session' : ''})`,
+      );
     }
-    const cookie = sessionCookie(answer.headers['set-cookie'], answer.text);
-    if (!cookie) throw new AxProError(ERROR_KINDS.PROTOCOL, 'session login gave no session');
     this.cookie = cookie;
   }
 
@@ -218,12 +239,18 @@ export class AxProClient {
         const challenge = parseDigestChallenge(answer.headers['www-authenticate']);
         const hadNonce = Boolean(this.digest) && attempt > 0;
         const stale = /^true$/i.test(challenge?.stale ?? '');
+        if (challenge && !digestSupported(challenge)) {
+          // Answering it would be a refused login: nothing is sent.
+          throw new AxProError(ERROR_KINDS.PROTOCOL, 'Digest challenge not supported (MD5 only)');
+        }
         if (challenge && (!hadNonce || stale) && attempt < 2) {
           // No nonce yet, or an expired one: answer the new challenge.
           this.digest = challenge;
           this.nc = 0;
           continue;
         }
+        // Refused: the next try starts without a nonce (one counted failure).
+        this.digest = null;
         throw this.refusal(answer.text);
       }
       if (attempt === 0) {
@@ -236,21 +263,32 @@ export class AxProClient {
     throw new AxProError(ERROR_KINDS.AUTH, 'user name or password refused');
   }
 
-  async json(path, options = {}) {
+  /**
+   * A JSON request. `control`: a command, which succeeds only on a 2xx
+   * answer carrying `statusCode` 1 (anything else must not tell the user
+   * that the alarm was armed).
+   */
+  async json(path, { control = false, ...options } = {}) {
     const sep = path.includes('?') ? '&' : '?';
     const answer = await this.call(`${path}${sep}format=json`, { ...options, json: true });
     const body = parseJson(answer.text);
     const status = responseStatus(body);
+    const sub = safeSub(status?.sub);
     if (answer.status >= 400 || (status && status.code !== 1)) {
-      const sub = safeSub(status?.sub);
       throw new AxProError(
         answer.status >= 500 ? ERROR_KINDS.PROTOCOL : ERROR_KINDS.REFUSED,
         `refused by the panel (HTTP ${answer.status}${sub ? `, ${sub}` : ''})`,
         { sub, httpStatus: answer.status },
       );
     }
-    if (body === null && answer.text) {
+    if (answer.status < 200 || answer.status >= 300) {
+      throw new AxProError(ERROR_KINDS.PROTOCOL, `unexpected answer (HTTP ${answer.status})`);
+    }
+    if (body === null || typeof body !== 'object') {
       throw new AxProError(ERROR_KINDS.PROTOCOL, 'answer is not JSON');
+    }
+    if (control && status?.code !== 1) {
+      throw new AxProError(ERROR_KINDS.PROTOCOL, 'command answer without a success status');
     }
     return body;
   }
@@ -276,10 +314,13 @@ export class AxProClient {
 
   /** Arm away or stay; `id` a subsystem number, or ALL_SUBSYSTEMS. */
   arm(id, way) {
-    return this.json(`/ISAPI/SecurityCP/control/arm/${id}?ways=${way}`, { method: 'PUT' });
+    return this.json(`/ISAPI/SecurityCP/control/arm/${id}?ways=${way}`, {
+      method: 'PUT',
+      control: true,
+    });
   }
 
   disarm(id) {
-    return this.json(`/ISAPI/SecurityCP/control/disarm/${id}`, { method: 'PUT' });
+    return this.json(`/ISAPI/SecurityCP/control/disarm/${id}`, { method: 'PUT', control: true });
   }
 }

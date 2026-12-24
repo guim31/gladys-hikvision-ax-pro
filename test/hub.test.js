@@ -96,15 +96,7 @@ test('only the changes are published', async (t) => {
   assert.equal(w.fake.states.length, before + 1);
 });
 
-test('an alarm fires alarm_triggered with the zones in alarm, not on the first read', async (t) => {
-  // Already in alarm at the start: a restart is not an event.
-  const w2 = await createWorld({ t, connect: false });
-  w2.panel.intrusion(0);
-  await w2.gladys.connect();
-  await w2.app.ready;
-  await w2.hub.refresh();
-  assert.equal(eventsOf(w2, TRIGGERS.ALARM).length, 0);
-
+test('an alarm fires alarm_triggered with the zones in alarm, once', async (t) => {
   const w = await createWorld({ t });
   await createAll(w);
   w.panel.intrusion(0);
@@ -118,11 +110,28 @@ test('an alarm fires alarm_triggered with the zones in alarm, not on the first r
   assert.equal(eventsOf(w, TRIGGERS.ALARM).length, 1, 'once per alarm');
 });
 
+test('an alarm already in progress at the start fires (the container may restart during an intrusion), a mode does not', async (t) => {
+  const w = await createWorld({ t, connect: false });
+  w.panel.intrusion(0);
+  w.panel.subsystem(2).arming = 'away';
+  await w.gladys.connect();
+  await w.app.ready;
+  await w.hub.refresh();
+  assert.equal(eventsOf(w, TRIGGERS.ALARM).length, 1);
+  assert.equal(eventsOf(w, TRIGGERS.MODE).length, 0);
+});
+
 test('a mode change fires alarm_mode_changed, the exit delay does not', async (t) => {
   const w = await createWorld({ t });
   w.panel.subsystem(2).arming = 'arming';
   await w.hub.refresh();
   assert.equal(eventsOf(w, TRIGGERS.MODE).length, 0);
+  // An exit delay cancelled is no change.
+  w.panel.subsystem(2).arming = 'disarm';
+  await w.hub.refresh();
+  assert.equal(eventsOf(w, TRIGGERS.MODE).length, 0);
+  w.panel.subsystem(2).arming = 'arming';
+  await w.hub.refresh();
   w.panel.subsystem(2).arming = 'away';
   await w.hub.refresh();
   const events = eventsOf(w, TRIGGERS.MODE);
@@ -272,4 +281,99 @@ test('a stop closes the session on the panel', async (t) => {
   assert.equal(w.panel.sessions.size, 1);
   await w.app.stop();
   assert.equal(w.panel.sessions.size, 0);
+});
+
+test('a login refused with HTTP 200 stops the reads at once', async (t) => {
+  const w = await createWorld({
+    t,
+    config: { password: 'wrong' },
+    panel: { lockAfter: 3 },
+    connect: false,
+  });
+  w.panel.quirks.loginRefusedWith200 = true;
+  await w.gladys.connect();
+  await w.app.ready;
+  for (let i = 0; i < 10; i += 1) await w.hub.refresh();
+  assert.equal(w.panel.loginAttempts, 1);
+  assert.deepEqual(w.fake.connectionStatus, {
+    connected: false,
+    message: CONNECTION_TEXT.authRefused,
+  });
+});
+
+test('a login answered without a session is not sent again', async (t) => {
+  const w = await createWorld({ t, connect: false });
+  w.panel.quirks.loginNoSession = true;
+  await w.gladys.connect();
+  await w.app.ready;
+  for (let i = 0; i < 10; i += 1) await w.hub.refresh();
+  assert.equal(w.panel.loginAttempts, 1);
+  assert.deepEqual(w.fake.connectionStatus, {
+    connected: false,
+    message: CONNECTION_TEXT.loginFailed,
+  });
+});
+
+test('Digest: a refused password stops the reads too', async (t) => {
+  const w = await createWorld({ t, config: { auth_method: 'digest', password: 'wrong' } });
+  for (let i = 0; i < 10; i += 1) await w.hub.refresh();
+  assert.equal(w.panel.failedLogins, 1);
+  assert.deepEqual(w.fake.connectionStatus, {
+    connected: false,
+    message: CONNECTION_TEXT.authRefused,
+  });
+});
+
+test('a command is a success only on a clear success answer', async (t) => {
+  const w = await createWorld({ t });
+  w.panel.quirks.controlRedirect = true;
+  const redirect = await w.fake.sceneAction('set_alarm_mode', { mode: 'away' });
+  assert.equal(redirect.success, false);
+  w.panel.quirks = { controlNoStatus: true };
+  const empty = await w.fake.sceneAction('set_alarm_mode', { mode: 'away' });
+  assert.equal(empty.success, false);
+  assert.equal(empty.error.fr, CONNECTION_TEXT.protocol.fr);
+});
+
+test('the mode after a command is read after it, not from a read in progress', async (t) => {
+  const w = await createWorld({ t });
+  w.panel.statusDelayMs = 50;
+  const reading = w.hub.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const ack = await w.fake.sceneAction('set_alarm_mode', {
+    mode: 'away',
+    area: areaIds(w.gladys, 1).device,
+  });
+  await reading;
+  assert.equal(ack.data.outputs.state, 'away');
+});
+
+test('an answer without subsystems keeps what is known', async (t) => {
+  const w = await createWorld({ t });
+  w.panel.quirks.noSubsystemList = true;
+  await w.hub.refresh();
+  assert.equal(w.hub.areas.size, 2);
+  w.panel.quirks = {};
+  w.panel.intrusion(0);
+  await w.hub.refresh();
+  assert.equal(eventsOf(w, TRIGGERS.ALARM).length, 1);
+});
+
+test('a read started before a change of settings is dropped', async (t) => {
+  const w = await createWorld({ t });
+  w.panel.statusDelayMs = 50;
+  const reading = w.hub.refresh();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  w.panel.statusDelayMs = 0;
+  await w.fake.configUpdated({ ...w.fake.config, password: 'wrong' });
+  await reading;
+  assert.equal(w.hub.refused, 'auth');
+  assert.equal(w.panel.sessions.size, 0, 'the session of the old settings is closed');
+});
+
+test('the panel receives the user level of an administrator', async (t) => {
+  const w = await createWorld({ t });
+  assert.ok(w.panel.userLevels.length > 0);
+  const loginPost = w.panel.requests.findIndex((r) => r.path === '/ISAPI/Security/sessionLogin');
+  assert.ok(w.panel.userLevels.every((level, index) => index === loginPost || level === '1'));
 });

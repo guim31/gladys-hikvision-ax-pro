@@ -120,7 +120,7 @@ Ajustes: **Mostrar las zonas en detección**, **Mostrar las averías**, **Mostra
   Armada parcial, Armada vacaciones), desde un teclado, un mando, Hik-Connect o Gladys. Filtros: la
   partición, el nuevo modo. Variables: el nuevo modo, la partición.
 
-Nada se dispara al arrancar la integración: un reinicio no es un evento.
+Al arrancar la integración, una alarma ya en curso dispara una vez «Alarma AX PRO disparada» (el contenedor puede reiniciarse durante una intrusión); el modo actual no dispara nada. Un retardo de salida cancelado no es un cambio de modo.
 
 ## Acción de escena
 

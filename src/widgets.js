@@ -123,6 +123,15 @@ function faultsText(view, t) {
 
 function statusItems(view, t, show) {
   const items = view.areas.slice(0, MAX_AREAS).map((area) => {
+    if (!view.online) {
+      // The last mode read, greyed: the panel no longer answers.
+      return {
+        label: clip(area.name),
+        value: clip(area.stateLabel),
+        color: WIDGET_COLORS.NEUTRAL,
+        icon: 'help-circle',
+      };
+    }
     if (area.alarm) {
       return { label: clip(area.name), value: t.alarm, color: WIDGET_COLORS.DANGER, icon: 'bell' };
     }
@@ -193,7 +202,10 @@ export function alarmContent(hub, { language = 'en', settings = {} } = {}) {
     };
   }
   if (!view) {
-    return { ttl_seconds: 60, components: [{ type: 'text', variant: 'body', text: t.empty }] };
+    // Never read: why, in the words of the connection status.
+    const status = hub.connectionStatus();
+    const text = hub.client && !status.ok ? (status.text[language] ?? status.text.en) : t.empty;
+    return { ttl_seconds: 60, components: [{ type: 'text', variant: 'body', text }] };
   }
   const components = [
     { type: 'text', variant: 'heading', text: clip(view.title) },

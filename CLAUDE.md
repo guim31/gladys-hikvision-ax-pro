@@ -302,6 +302,21 @@ long, et sur un « Sie »/« Ihr… » de politesse en allemand. Le store exige 
   choisit le message (`lowPrivilege` → compte sans droits). Le sous-code d'un refus pour zone ouverte
   n'est pas publié : celui du faux (`zoneOpen`) est inventé.
 - Rôle **Administrateur** requis pour armer (README HA, issue #108) ; firmware 1.2.9 réputé stable.
+  En-tête `X-Userlevel: 1` sur toutes les requêtes sauf le POST de connexion, comme `hikaxpro` 2.3.0
+  (conflit avec un compte installateur, hacs #108 et #132).
+- **Une connexion envoyée compte peut-être comme un échec** : une réponse au POST de connexion qui
+  n'est ni une session ni un refus clair (HTTP 200 avec un `userCheck` refusé, 200 sans cookie, autre
+  code) arrête aussi les lectures (`LOGIN_FAILED`). En Digest, seuls MD5 et qop `auth` sont répondus ;
+  un autre défi est une erreur PROTOCOL sans rien envoyer.
+- **Commandes** : succès seulement sur un 2xx avec `statusCode` 1 (un 302 vers la page de connexion
+  ou un `{}` ne disent pas « armé »). Après une commande, une lecture **neuve** (pas celle en cours)
+  donne le mode de la sortie de scène.
+- Une réponse sans `SubSysList` (ou vide) est une erreur PROTOCOL : elle n'efface pas les partitions
+  connues (sinon l'alarme suivante ne se déclencherait pas). Une lecture commencée avant un
+  changement de réglages est jetée.
+- **Déclencheurs** : une alarme déjà en cours à la première lecture déclenche `alarm_triggered` (le
+  conteneur peut redémarrer pendant une intrusion) ; le mode, non. `alarm_mode_changed` compare les
+  modes stables : une temporisation de sortie annulée n'est pas un changement.
 - Les fonctionnalités facultatives d'une zone sont celles qu'elle a **déjà** signalées pendant la vie
   du conteneur (`zoneShapes`) : une valeur absente d'une lecture ne change pas la structure.
 - **Sécurité** : tout est en lecture seule ; armer passe par le widget et l'action de scène selon

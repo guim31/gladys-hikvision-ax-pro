@@ -114,9 +114,14 @@ export function parseDeviceInfo(xml) {
   };
 }
 
-/** The enabled subsystems, by id; `state` null when the panel says something unknown. */
+/**
+ * The enabled subsystems, by id; `state` null when the panel says something
+ * unknown. null when the answer has no list of subsystems: a panel has at
+ * least one, and an empty read must not erase what is known.
+ */
 export function parseSubSystems(json) {
-  const list = Array.isArray(json?.SubSysList) ? json.SubSysList : [];
+  if (!Array.isArray(json?.SubSysList) || json.SubSysList.length === 0) return null;
+  const list = json.SubSysList;
   const subsystems = [];
   for (const entry of list) {
     const sub = entry?.SubSys;
@@ -133,9 +138,11 @@ export function parseSubSystems(json) {
   return subsystems.sort((a, b) => a.id - b.id);
 }
 
-/** The zones, by id. */
+/** The zones, by id; null when the answer is not a list of zones (none: `{}` or []). */
 export function parseZones(json) {
-  const list = Array.isArray(json?.ZoneList) ? json.ZoneList : [];
+  if (!json || typeof json !== 'object') return null;
+  if (json.ZoneList !== undefined && !Array.isArray(json.ZoneList)) return null;
+  const list = json.ZoneList ?? [];
   const zones = [];
   for (const entry of list) {
     const zone = entry?.Zone;

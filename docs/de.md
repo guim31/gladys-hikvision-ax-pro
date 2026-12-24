@@ -124,7 +124,7 @@ Einstellungen: **Auslösende Zonen anzeigen**, **Störungen anzeigen**, **Knöpf
   scharf, Intern scharf, Urlaub scharf), per Bedienteil, Fernbedienung, Hik-Connect oder Gladys.
   Filter: der Bereich, der neue Modus. Variablen: der neue Modus, der Bereich.
 
-Beim Start der Integration wird nichts ausgelöst: Ein Neustart ist kein Ereignis.
+Beim Start der Integration löst ein bereits laufender Alarm einmal „AX-PRO-Alarm ausgelöst“ aus (der Container kann während eines Einbruchs neu starten); der aktuelle Modus löst nichts aus. Eine abgebrochene Ausgangsverzögerung ist kein Moduswechsel.
 
 ## Szenen-Aktion
 

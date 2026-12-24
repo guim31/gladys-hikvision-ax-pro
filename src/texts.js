@@ -186,6 +186,12 @@ export const MESSAGES = {
     de: 'Die Zentrale hat den Befehl abgelehnt (offene Zone, Störung oder Benutzerrechte). Prüfe es in Hik-Connect.',
     es: 'La central rechazó la orden (zona abierta, avería o permisos del usuario). Compruébelo en Hik-Connect.',
   },
+  readOnly: {
+    en: 'The alarm is driven from the widget or a scene action only.',
+    fr: "L'alarme se commande seulement depuis le widget ou une action de scène.",
+    de: 'Die Alarmanlage wird nur über das Widget oder eine Szenen-Aktion gesteuert.',
+    es: 'La alarma solo se maneja desde el widget o una acción de escena.',
+  },
   lowPrivilege: {
     en: 'The panel refused: this user may not do it. Use an administrator account of the panel.',
     fr: "La centrale a refusé : ce compte n'en a pas le droit. Utilisez un compte administrateur de la centrale.",
@@ -212,6 +218,12 @@ export const CONNECTION_TEXT = {
     fr: 'La centrale a bloqué le compte après des échecs de connexion. Vérifiez le mot de passe, attendez le déblocage (souvent 30 min), puis enregistrez la configuration.',
     de: 'Die Zentrale hat den Benutzer nach Fehlversuchen gesperrt. Prüfe das Passwort, warte auf die Entsperrung (oft 30 min) und speichere dann die Konfiguration.',
     es: 'La central bloqueó la cuenta tras intentos fallidos. Compruebe la contraseña, espere el desbloqueo (a menudo 30 min) y guarde la configuración.',
+  },
+  loginFailed: {
+    en: 'The panel did not accept the login. Reads are stopped: check the user, or try the other login method, then save the configuration.',
+    fr: "La centrale n'a pas accepté la connexion. Lectures arrêtées : vérifiez le compte, ou essayez l'autre méthode de connexion, puis enregistrez la configuration.",
+    de: 'Die Zentrale hat die Anmeldung nicht angenommen. Abfragen gestoppt: Prüfe den Benutzer oder probiere die andere Anmeldemethode, dann speichere die Konfiguration.',
+    es: 'La central no aceptó la conexión. Lecturas detenidas: compruebe el usuario o pruebe el otro método de conexión, y guarde la configuración.',
   },
   unreachable: {
     en: 'The panel does not answer: check its address and that it is on the network of Gladys.',
