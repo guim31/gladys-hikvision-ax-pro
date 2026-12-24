@@ -207,11 +207,9 @@ export class AxProHub {
   /** New address or credentials: a new client, everything read again. */
   async restart() {
     const previous = this.client;
+    // Everything of the old settings goes at once, before any await: a timer
+    // read must never mix the new client with the old panel.
     this.client = this.createClient();
-    // A read of the previous client is dropped when it ends (readPanel);
-    // wait for it, so its session is closed after its last request.
-    await this.reading?.catch(() => {});
-    await previous?.logout();
     this.refused = null;
     this.lastError = null;
     this.warned.clear();
@@ -221,6 +219,10 @@ export class AxProHub {
     this.areas = new Map();
     this.zones = new Map();
     this.zoneShapes = new Map();
+    // A read of the previous client is dropped when it ends (readPanel);
+    // wait for it, then close its session without waiting for the old panel.
+    await this.reading?.catch(() => {});
+    previous?.logout().catch(() => {});
     this.schedule();
     if (!this.client) {
       await this.publishConnection();
@@ -683,7 +685,11 @@ export class AxProHub {
       else await this.client.arm(id, command);
     } catch (err) {
       logger.warn(`Command ${command} refused by the panel (${err.message})`);
-      if (err.kind === ERROR_KINDS.AUTH || err.kind === ERROR_KINDS.LOCKED) {
+      if (
+        err.kind === ERROR_KINDS.AUTH ||
+        err.kind === ERROR_KINDS.LOCKED ||
+        err.kind === ERROR_KINDS.LOGIN_FAILED
+      ) {
         await this.readFailed(err);
         await this.publishConnection();
       }

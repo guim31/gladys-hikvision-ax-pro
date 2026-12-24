@@ -123,6 +123,10 @@ function faultsText(view, t) {
 
 function statusItems(view, t, show) {
   const items = view.areas.slice(0, MAX_AREAS).map((area) => {
+    // An alarm stays red, even when the panel stops answering (a cut panel).
+    if (area.alarm) {
+      return { label: clip(area.name), value: t.alarm, color: WIDGET_COLORS.DANGER, icon: 'bell' };
+    }
     if (!view.online) {
       // The last mode read, greyed: the panel no longer answers.
       return {
@@ -131,9 +135,6 @@ function statusItems(view, t, show) {
         color: WIDGET_COLORS.NEUTRAL,
         icon: 'help-circle',
       };
-    }
-    if (area.alarm) {
-      return { label: clip(area.name), value: t.alarm, color: WIDGET_COLORS.DANGER, icon: 'bell' };
     }
     const style = STATE_STYLE[area.state] ?? UNKNOWN_STYLE;
     return {

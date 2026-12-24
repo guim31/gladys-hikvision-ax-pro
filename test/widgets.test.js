@@ -100,6 +100,18 @@ test('an unreachable panel shows in the widget', async (t) => {
   assert.equal(list[0].color, 'neutral');
 });
 
+test('an alarm stays red when the panel stops answering', async (t) => {
+  const w = await createWorld({ t });
+  w.panel.intrusion(0);
+  await w.hub.refresh();
+  w.panel.down = true;
+  await w.hub.refresh();
+  const list = rows(await get(w, {}, 'fr'));
+  assert.equal(list[0].value, 'ALARME EN COURS');
+  assert.equal(list[0].color, 'danger');
+  assert.equal(list[1].color, 'neutral');
+});
+
 test('a panel never read tells why', async (t) => {
   const w = await createWorld({ t, config: { password: 'wrong' } });
   const content = await get(w, {}, 'es');
