@@ -1,67 +1,172 @@
-# Template de démonstration
+# Hikvision AX PRO
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+## Présentation
 
-## Ce que vous obtenez
+Cette intégration relie Gladys à une centrale d'alarme sans fil **Hikvision AX PRO** (et à l'AX Hub)
+**sur votre réseau local**, par l'interface ISAPI de la centrale, celle qu'utilise sa page web. Pas de
+cloud ni de compte Hik-Connect : Gladys parle directement à la centrale.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+Vous obtenez :
+
+- un appareil par **partition** de la centrale (son mode, l'alarme en cours) ;
+- un appareil par **zone** (ce que voit son détecteur, sa pile, son signal radio, son
+  autoprotection…) ;
+- des déclencheurs de scène quand une partition passe en alarme ou change de mode, une action de scène
+  pour armer ou désarmer, et un widget de tableau de bord.
+
+> **Développée sans le matériel : retours bienvenus.** Elle a été écrite d'après le code et les
+> réponses publiées de l'intégration Home Assistant `hikaxpro_hacs`, et testée contre une fausse
+> centrale. Dites ce qui marche et ce qui ne marche pas dans les
+> [tickets](https://github.com/guim31/gladys-hikvision-ax-pro/issues). Cette intégration n'est pas
+> affiliée à Hikvision.
+
+L'intégration `prohand/gladys-hikvision` du store couvre les caméras et enregistreurs Hikvision, pas
+l'alarme AX PRO : les deux peuvent être installées côte à côte.
+
+## Prérequis
+
+- Une centrale Hikvision AX PRO (DS-PWA32, DS-PWA64, DS-PWA96…) ou un AX Hub, joignable depuis Gladys
+  sur le réseau local. Donnez-lui une adresse fixe dans votre box.
+- Un **compte de la centrale au rôle Administrateur**. Le rôle Installateur, ou un compte installateur
+  avec la même adresse e-mail, empêche d'armer (connu sous Home Assistant). Souvent le compte est
+  `admin`, ou l'adresse e-mail du compte Hik-Connect qui a installé la centrale.
+- Firmware : les utilisateurs de Home Assistant signalent le firmware 1.2.9 comme le plus stable.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+### Adresse de la centrale
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+L'adresse IP (ou le nom) de la centrale, par exemple `192.168.1.50`. Un port peut suivre
+(`192.168.1.50:8080`). HTTP par défaut ; écrivez `https://…` si votre centrale a un certificat valide.
 
-## Actions
+### Utilisateur de la centrale et Mot de passe
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le compte et le mot de passe avec lesquels Gladys se connecte. **Après quelques refus, la centrale
+bloque le compte** (souvent 30 minutes) : au premier refus, l'intégration arrête de lire la centrale
+jusqu'à un changement de configuration, une recherche d'appareils, ou un appui sur « Tester la
+connexion ».
 
-## Scènes
+### Méthode de connexion
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+- **Session (page web)** : la connexion de la page web de la centrale, celle qu'utilise Home
+  Assistant. Par défaut.
+- **HTTP Digest** : la connexion ISAPI standard. À essayer si la session échoue avec votre firmware.
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+### Armement depuis Gladys
 
-## Tableau de bord
+- **Désactivé (états seuls)** : Gladys affiche l'alarme sans jamais la changer.
+- **Armer seulement** (par défaut) : le widget et l'action de scène peuvent armer.
+- **Armer et désarmer** : ils peuvent aussi désarmer. Quiconque utilise vos tableaux de bord et vos
+  scènes peut alors désarmer votre alarme.
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+L'alarme ne se commande jamais comme un interrupteur, ni par un assistant vocal : toutes les
+fonctionnalités sont en lecture seule.
+
+### Lecture de la centrale
+
+Toutes les 10 secondes, **toutes les 30 secondes** (par défaut, comme Home Assistant) ou toutes les
+minutes. Chaque lecture fait deux requêtes à la centrale. La centrale ne pousse rien : une alarme ou un
+changement de mode se voit à la lecture suivante. Lire très souvent peut rendre instables les petites
+centrales.
+
+### Langue des noms et des textes
+
+La langue des noms des fonctionnalités, et des partitions et zones sans nom sur la centrale (français
+par défaut). Gladys garde les noms choisis à l'ajout d'un appareil.
+
+### Actions
+
+**Tester la connexion** se connecte à la centrale et lit ses partitions et zones. Rien n'est armé ni
+désarmé. Un compte refusé ou bloqué est essayé une fois de plus.
+
+## Les appareils
+
+Dans **Intégrations → Hikvision AX PRO → Découverte**, ajoutez les appareils voulus.
+
+**Une partition** (sous-système de la centrale, « AX PRO House ») :
+
+| Fonctionnalité     | Valeurs                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| Mode               | Désarmé, Armé total, Armé partiel, Armé vacances, Temporisation de sortie               |
+| Alarme en cours    | 1 tant que la partition est en alarme, jusqu'au désarmement                             |
+| Centrale joignable | 0 tant que la centrale ne répond pas (les autres valeurs sont alors les dernières lues) |
+
+**Une zone** (un détecteur), selon son type et ce qu'elle signale :
+
+| Fonctionnalité                                                           | Valeurs                                                                 |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Ouverture, Mouvement, Fumée, Fuite d'eau, Monoxyde de carbone, Déclenché | Ce que voit le détecteur (un détecteur d'ouverture : 0 ouvert, 1 fermé) |
+| Alarme en cours                                                          | 1 tant que la zone est en alarme                                        |
+| Autoprotection                                                           | 1 quand l'autoprotection est ouverte                                    |
+| Batterie, Pile faible                                                    | Niveau en % et pile faible (détecteurs sans fil)                        |
+| Signal                                                                   | Signal radio tel que la centrale le donne (détecteurs sans fil)         |
+| Température, Humidité                                                    | Quand le détecteur les mesure                                           |
+| Détecteur joignable                                                      | 0 quand la centrale a perdu le détecteur                                |
+
+## Le widget
+
+Ajoutez le widget **Alarme AX PRO** à un tableau de bord. Il affiche le mode des partitions (ou de la
+partition choisie dans **Partition (vide : toutes)**), les zones en détection à cet instant, les
+défauts des zones (pile faible, autoprotection, injoignable), et les boutons **Armer total**, **Armer
+partiel** et **Désarmer** que permet « Armement depuis Gladys ». Désarmer demande une confirmation. Le
+mode en cours est marqué d'une coche.
+
+Réglages : **Afficher les zones en détection**, **Afficher les défauts**, **Afficher les boutons**.
+
+## Déclencheurs de scène
+
+- **Alarme AX PRO déclenchée** : une partition est passée en alarme. Filtre : la partition. Variables :
+  la partition, les zones en alarme.
+- **AX PRO armée ou désarmée** : une partition s'est stabilisée dans un autre mode (Désarmé, Armé
+  total, Armé partiel, Armé vacances), depuis un clavier, une télécommande, Hik-Connect ou Gladys.
+  Filtres : la partition, le nouveau mode. Variables : le nouveau mode, la partition.
+
+Rien ne se déclenche au démarrage de l'intégration : un redémarrage n'est pas un événement.
+
+## Action de scène
+
+**Armer ou désarmer l'AX PRO** : arme en total, en partiel ou désarme une partition, ou toutes quand
+aucune partition n'est choisie. La sortie donne le mode lu juste après la commande (souvent la
+temporisation de sortie). Si la centrale refuse (zone ouverte, défaut, droits du compte), la scène
+affiche l'erreur.
+
+## Exemples de scènes
+
+- Quand **Alarme AX PRO déclenchée** : envoyer un message avec les zones en alarme, allumer les
+  lumières.
+- Quand tout le monde a quitté la maison : **Armer ou désarmer l'AX PRO**, Armer total.
+- Quand **AX PRO armée ou désarmée** avec le mode Désarmé : éteindre les lumières d'alarme.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **« La centrale a refusé l'utilisateur ou le mot de passe »** : vérifiez-les dans la configuration.
+  Gladys s'arrête au premier refus pour que la centrale ne bloque pas le compte.
+- **« La centrale a bloqué le compte »** : attendez le déblocage (souvent 30 minutes), vérifiez le mot
+  de passe, puis enregistrez la configuration.
+- **« La centrale ne répond pas »** : vérifiez l'adresse, et que Gladys atteint le réseau de la
+  centrale.
+- **« La centrale répond, mais pas comme une AX PRO »** : vérifiez l'adresse, ou choisissez l'autre
+  méthode de connexion.
+- **La centrale refuse d'armer** : fermez les zones ouvertes, vérifiez les piles, et utilisez un compte
+  au rôle Administrateur. Le diagnostic de Hik-Connect dit pourquoi la centrale n'arme pas.
+
+Pour voir ce que fait l'intégration, réglez le niveau de journal `LOG_LEVEL=debug`.
+
+## Limites
+
+- Lecture périodique seulement : une alarme apparaît dans Gladys à la lecture suivante (30 secondes par
+  défaut).
+- Pas encore d'exclusion de zone, de commande de sirène ou de relais, ni d'appareils clavier ou
+  répéteur.
+- Le mode vacances est affiché, mais pas proposé comme commande.
+- Le signal radio est le nombre que donne la centrale, sans unité.
+
+## Données et sécurité
+
+L'adresse, le compte et le mot de passe restent dans la configuration de Gladys. L'intégration ne
+stocke rien dans `/data`, ne parle qu'à la centrale, sur le réseau local, et n'écrit jamais le mot de
+passe ni la session dans ses journaux. À l'arrêt, elle ferme sa session sur la centrale.
+
+Crédits : le protocole et les réponses publiées viennent de
+[petrleocompel/hikaxpro_hacs](https://github.com/petrleocompel/hikaxpro_hacs) et
+[petrleocompel/hikaxpro](https://github.com/petrleocompel/hikaxpro) (MIT).

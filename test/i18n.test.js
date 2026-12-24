@@ -247,13 +247,15 @@ test('the German documentation says "du"', () => {
 
 test('every documentation says it was developed without the hardware, and by whom not', () => {
   for (const lang of LANGS) {
+    // Prettier wraps the lines, blockquotes included: compare with single spaces.
+    const doc = docs[lang].replace(/\n>?\s*/g, ' ').replace(/\s+/g, ' ');
     assert.match(
-      docs[lang],
+      doc,
       /Developed without the hardware|Développée sans le matériel|Ohne die Hardware entwickelt|Desarrollada sin el hardware/,
     );
-    assert.match(docs[lang], /github\.com\/guim31\/gladys-hikvision-ax-pro\/issues/);
+    assert.match(doc, /github\.com\/guim31\/gladys-hikvision-ax-pro\/issues/);
     assert.match(
-      docs[lang],
+      doc,
       /not affiliated with Hikvision|pas affiliée à Hikvision|nicht mit Hikvision verbunden|no está afiliada a Hikvision/,
     );
   }
